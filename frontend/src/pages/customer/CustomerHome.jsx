@@ -65,7 +65,7 @@ export function CustomerHome() {
                 >
                   verified
                 </span>
-                <span className="font-label text-label-md">100% Document-Verified Venues Across India</span>
+                <span className="font-label text-label-md">Find Trusted, Document-Verified Venues in Bengaluru</span>
               </div>
 
               <h1 className="font-display text-display-lg-mobile lg:text-display-lg text-on-primary text-balance">

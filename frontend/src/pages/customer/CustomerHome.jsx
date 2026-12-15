@@ -5,7 +5,7 @@ import { HallCard } from '../../components/ui/HallCard';
 import { Button } from '../../components/ui/Button';
 import { HALL_IMAGES } from '../../data/mockData';
 import { useApp } from '../../context/AppContext';
-import { fetchPublicHalls } from '../../api/client';
+import { fetchPublicHalls, isBengaluruKarnatakaHall } from '../../api/client';
 
 export function CustomerHome() {
   const { halls } = useApp();
@@ -17,16 +17,18 @@ export function CustomerHome() {
   const [apiHalls, setApiHalls] = useState(null);
 
   useEffect(() => {
-    fetchPublicHalls()
+    fetchPublicHalls({ location: 'Bengaluru' })
       .then((rows) => {
-        if (rows && rows.length > 0) setApiHalls(rows);
+        if (rows) setApiHalls(rows.filter(isBengaluruKarnatakaHall));
       })
       .catch(() => {});
   }, []);
 
-  // Business Rule: Only approved & verified halls are publicly bookable
+  // Business Rule: Only approved & verified Bengaluru, Karnataka halls are shown publicly
   const sourceHalls = apiHalls || halls;
-  const verifiedHalls = sourceHalls.filter((h) => h.status === 'Verified');
+  const verifiedHalls = sourceHalls.filter(
+    (h) => h.status === 'Verified' && isBengaluruKarnatakaHall(h)
+  );
   const displayedHalls =
     activeCategory === 'all'
       ? verifiedHalls
@@ -94,7 +96,7 @@ export function CustomerHome() {
                     type="text"
                     value={cityQuery}
                     onChange={(e) => setCityQuery(e.target.value)}
-                    placeholder="Bengaluru, Mumbai, Jaipur, Chennai..."
+                    placeholder="Indiranagar, Jayanagar, Malleshwaram..."
                     className="w-full rounded bg-surface-container-lowest border border-outline-variant pl-10 pr-gutter-md py-2.5 text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-secondary focus:ring-2 focus:ring-secondary/20 focus:outline-none transition-colors duration-state-change"
                   />
                 </div>

@@ -5,7 +5,7 @@ import { HallCard } from '../../components/ui/HallCard';
 import { InputField, SelectField } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
 import { useApp } from '../../context/AppContext';
-import { fetchPublicHalls } from '../../api/client';
+import { fetchPublicHalls, isBengaluruKarnatakaHall } from '../../api/client';
 
 const FACILITY_OPTIONS = [
   'Central Air Conditioning',
@@ -42,7 +42,7 @@ export function SearchResults() {
       capacity: 'capacity_desc',
     };
     fetchPublicHalls({
-      location: city,
+      location: city.trim() || 'Bengaluru',
       category,
       minCapacity,
       maxPrice,
@@ -51,7 +51,7 @@ export function SearchResults() {
     })
       .then((rows) => {
         if (!cancelled) {
-          setApiHalls(rows);
+          setApiHalls(rows.filter(isBengaluruKarnatakaHall));
           setUsingApi(true);
         }
       })
@@ -67,7 +67,9 @@ export function SearchResults() {
   }, [city, category, minCapacity, maxPrice, selectedFacilities, sortBy]);
 
   const fallbackFiltered = useMemo(() => {
-    const verifiedHalls = halls.filter((h) => h.status === 'Verified');
+    const verifiedHalls = halls.filter(
+      (h) => h.status === 'Verified' && isBengaluruKarnatakaHall(h)
+    );
     let list = verifiedHalls.filter((h) => {
       const matchesCity =
         !city.trim() ||
@@ -140,7 +142,7 @@ export function SearchResults() {
             <InputField
               label="City, locality, or hall name"
               icon="search"
-              placeholder="e.g. Bengaluru, Dadar..."
+              placeholder="e.g. Indiranagar, Jayanagar..."
               value={city}
               onChange={(e) => setCity(e.target.value)}
             />

@@ -1,4 +1,4 @@
-export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+export const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 
 async function parseErrorMessage(res, fallback) {
   try {
@@ -74,6 +74,14 @@ export function mapBackendBookingToUi(b) {
     paymentStatus: formatStatusLabel(b.payment_status || 'pending'),
     bookingStatus: formatStatusLabel(b.status),
   };
+}
+
+export function isBengaluruKarnatakaHall(hall) {
+  const city = String(hall?.city || '').trim().toLowerCase();
+  const state = String(hall?.state || '').trim().toLowerCase();
+  const isBengaluru = city === 'bengaluru' || city === 'bangalore';
+  const isKarnataka = state === 'karnataka';
+  return isBengaluru && isKarnataka;
 }
 
 export function mapBackendHallToUi(h) {

@@ -107,20 +107,7 @@ def _assert_can_manage_calendar(hall_id: int, current_user: User, db: Session) -
     return hall
 
 
-@router.get("/public/halls/{hall_id}/availability", response_model=HallAvailabilityOut, summary="Get hall availability calendar")
-def get_hall_availability(hall_id: int, db: Session = Depends(get_db)):
-    hall = (
-        db.query(Hall)
-        .filter(
-            Hall.id == hall_id,
-            Hall.is_publicly_bookable.is_(True),
-            Hall.verification_status.in_([VerificationStatus.APPROVED, VerificationStatus.VERIFIED]),
-        )
-        .first()
-    )
-    if hall is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approved hall not found.")
-
+def _build_hall_availability(db: Session, hall_id: int) -> HallAvailabilityOut:
     confirmed = (
         db.query(Booking)
         .filter(Booking.hall_id == hall_id, Booking.status == BookingStatus.CONFIRMED)
@@ -136,6 +123,33 @@ def get_hall_availability(hall_id: int, db: Session = Depends(get_db)):
         ],
         blocked_dates=[d.blocked_date for d in blocked],
     )
+
+
+@router.get("/public/halls/{hall_id}/availability", response_model=HallAvailabilityOut, summary="Get hall availability calendar")
+def get_hall_availability(hall_id: int, db: Session = Depends(get_db)):
+    hall = (
+        db.query(Hall)
+        .filter(
+            Hall.id == hall_id,
+            Hall.is_publicly_bookable.is_(True),
+            Hall.verification_status.in_([VerificationStatus.APPROVED, VerificationStatus.VERIFIED]),
+        )
+        .first()
+    )
+    if hall is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Approved hall not found.")
+
+    return _build_hall_availability(db, hall_id)
+
+
+@router.get("/halls/{hall_id}/availability", response_model=HallAvailabilityOut, summary="Get managed hall availability calendar (Owner/Manager)")
+def get_managed_hall_availability(
+    hall_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.OWNER, UserRole.MANAGER)),
+):
+    verify_hall_management_access(hall_id=hall_id, db=db, current_user=current_user)
+    return _build_hall_availability(db, hall_id)
 
 
 @router.post("/halls/{hall_id}/blocked-dates", response_model=BlockedDateOut, status_code=status.HTTP_201_CREATED, summary="Block a hall date")

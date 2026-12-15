@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/layout/PortalLayout';
 import { StatusBadge } from '../../components/ui/Badge';
@@ -7,12 +7,14 @@ import { Button } from '../../components/ui/Button';
 import { useApp } from '../../context/AppContext';
 import { formatINR, HALL_IMAGES } from '../../data/mockData';
 import { fetchHallAvailability, fetchPublicHallDetail } from '../../api/client';
-
-const JANUARY_DAYS = Array.from({ length: 31 }, (_, i) => {
-  const day = i + 1;
-  const iso = `2027-01-${String(day).padStart(2, '0')}`;
-  return { day, iso };
-});
+import {
+  buildMonthGrid,
+  collectActiveMonths,
+  formatMonthLabel,
+  getTodayIso,
+  parseIsoYearMonth,
+  shiftMonth,
+} from '../../utils/calendar';
 
 export function HallDetails() {
   const { id } = useParams();
@@ -21,17 +23,33 @@ export function HallDetails() {
   const fallbackHall = halls.find((h) => h.id === id) || halls[0];
   const [apiHall, setApiHall] = useState(null);
   const [apiAvailability, setApiAvailability] = useState(null);
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const today = getTodayIso();
+    return today > '2027-01-18' ? today : '2027-01-18';
+  });
+  const [viewMonth, setViewMonth] = useState(() => {
+    const todayYm = parseIsoYearMonth(getTodayIso());
+    return todayYm || { year: 2027, month: 0 };
+  });
+  const [hasManualMonthChange, setHasManualMonthChange] = useState(false);
+
+  const loadHallAndAvailability = useCallback(() => {
+    if (!/^\d+$/.test(String(id))) return;
+    fetchPublicHallDetail(id)
+      .then((data) => setApiHall(data))
+      .catch(() => setApiHall(null));
+    fetchHallAvailability(id)
+      .then((avail) => setApiAvailability(avail))
+      .catch(() => setApiAvailability(null));
+  }, [id]);
 
   useEffect(() => {
-    if (/^\d+$/.test(String(id))) {
-      fetchPublicHallDetail(id)
-        .then((data) => setApiHall(data))
-        .catch(() => setApiHall(null));
-      fetchHallAvailability(id)
-        .then((avail) => setApiAvailability(avail))
-        .catch(() => setApiAvailability(null));
-    }
-  }, [id]);
+    setHasManualMonthChange(false);
+    loadHallAndAvailability();
+    const onFocus = () => loadHallAndAvailability();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [loadHallAndAvailability]);
 
   const hall = useMemo(() => {
     const base = apiHall || fallbackHall;
@@ -43,7 +61,25 @@ export function HallDetails() {
     };
   }, [apiHall, apiAvailability, fallbackHall]);
 
-  const [selectedDate, setSelectedDate] = useState('2027-01-18');
+  const activeMonths = useMemo(
+    () => collectActiveMonths(hall.bookedDates, hall.blockedDates),
+    [hall.bookedDates, hall.blockedDates]
+  );
+
+  useEffect(() => {
+    if (hasManualMonthChange || activeMonths.length === 0) return;
+    const currentKey = `${viewMonth.year}-${String(viewMonth.month + 1).padStart(2, '0')}`;
+    const hasDatesInCurrentView = activeMonths.some((m) => m.key === currentKey);
+    if (!hasDatesInCurrentView) {
+      setViewMonth({ year: activeMonths[0].year, month: activeMonths[0].month });
+    }
+  }, [activeMonths, hasManualMonthChange, viewMonth.year, viewMonth.month]);
+
+  const { leadingEmptyCells, days } = useMemo(
+    () => buildMonthGrid(viewMonth.year, viewMonth.month),
+    [viewMonth]
+  );
+
   const [slotType, setSlotType] = useState('full');
 
   const isUnavailable =
@@ -135,31 +171,80 @@ export function HallDetails() {
               </div>
             </Card>
 
-            {/* Availability Calendar Preview */}
+            {/* Availability Calendar */}
             <Card>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-gutter-md">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-gutter-md">
                 <div>
-                  <h2 className="font-title text-title-lg text-primary">Availability Calendar — January 2027</h2>
+                  <h2 className="font-title text-title-lg text-primary">
+                    Availability Calendar — {formatMonthLabel(viewMonth.year, viewMonth.month)}
+                  </h2>
                   <p className="font-body text-body-sm text-on-surface-variant">
                     Select an available date to pre-fill your booking request.
                   </p>
                 </div>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    onClick={() => {
+                      setHasManualMonthChange(true);
+                      setViewMonth((m) => shiftMonth(m.year, m.month, -1));
+                    }}
+                    aria-label="Previous month"
+                  >
+                    &larr; Prev
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="tertiary"
+                    onClick={() => {
+                      setHasManualMonthChange(true);
+                      setViewMonth((m) => shiftMonth(m.year, m.month, 1));
+                    }}
+                    aria-label="Next month"
+                  >
+                    Next &rarr;
+                  </Button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-gutter-md">
                 <div className="flex items-center gap-3 font-label text-label-sm">
                   <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-secondary inline-block" /> Selected</span>
                   <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-error-container border border-error/40 inline-block" /> Booked</span>
                   <span className="inline-flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-surface-container-high border border-outline-variant inline-block" /> Blocked</span>
                 </div>
+                {activeMonths.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {activeMonths.map((m) => (
+                      <button
+                        key={m.key}
+                        type="button"
+                        onClick={() => {
+                          setHasManualMonthChange(true);
+                          setViewMonth({ year: m.year, month: m.month });
+                        }}
+                        className={`px-2.5 py-0.5 rounded-full font-label text-label-sm border transition-colors ${
+                          viewMonth.year === m.year && viewMonth.month === m.month
+                            ? 'bg-primary text-on-primary border-primary'
+                            : 'bg-surface-container-low text-primary border-outline-variant hover:border-secondary'
+                        }`}
+                      >
+                        {m.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-7 gap-2 text-center">
                 {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
                   <div key={d} className="font-label text-label-sm text-on-surface-variant py-1">{d}</div>
                 ))}
-                {/* Jan 1, 2027 is Friday -> 5 empty cells */}
-                {Array.from({ length: 5 }).map((_, i) => (
+                {Array.from({ length: leadingEmptyCells }).map((_, i) => (
                   <div key={`empty-${i}`} />
                 ))}
-                {JANUARY_DAYS.map(({ day, iso }) => {
+                {days.map(({ day, iso }) => {
                   const booked = hall.bookedDates.includes(iso);
                   const blocked = hall.blockedDates.includes(iso);
                   const selected = selectedDate === iso;
@@ -213,7 +298,15 @@ export function HallDetails() {
                 <input
                   type="date"
                   value={selectedDate}
-                  onChange={(e) => setSelectedDate(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setSelectedDate(next);
+                    const ym = parseIsoYearMonth(next);
+                    if (ym) {
+                      setHasManualMonthChange(true);
+                      setViewMonth(ym);
+                    }
+                  }}
                   className="w-full rounded border border-outline-variant px-3 py-2.5 text-body-md"
                 />
               </label>

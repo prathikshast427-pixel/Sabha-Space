@@ -180,6 +180,21 @@ def test_overlapping_bookings_availability_and_host_decisions(booking_client):
     assert avail["booked_slots"][0]["booking_ref"] == ref1
     assert blocked_date in avail["blocked_dates"]
 
+    # Host availability endpoint respects RBAC & reflects unblock immediately
+    assert client.get(f"/api/v1/halls/{hall_id}/availability", headers=_headers(c1_token)).status_code == 403
+    assert client.get(f"/api/v1/halls/{hall_id}/availability", headers=_headers(mgr_token)).status_code == 403
+    host_avail = client.get(f"/api/v1/halls/{hall_id}/availability", headers=_headers(owner_token))
+    assert host_avail.status_code == 200
+    assert blocked_date in host_avail.json()["blocked_dates"]
+
+    unblock_res = client.delete(
+        f"/api/v1/halls/{hall_id}/blocked-dates/{blocked_date}",
+        headers=_headers(owner_token),
+    )
+    assert unblock_res.status_code == 200
+    assert blocked_date not in client.get(f"/api/v1/public/halls/{hall_id}/availability").json()["blocked_dates"]
+    assert blocked_date not in client.get(f"/api/v1/halls/{hall_id}/availability", headers=_headers(owner_token)).json()["blocked_dates"]
+
     # 5. Customer cancels booking 1 -> frees the slot so booking 2 can now be confirmed!
     cancel1 = client.post(f"/api/v1/bookings/{ref1}/cancel", headers=_headers(c1_token))
     assert cancel1.status_code == 200

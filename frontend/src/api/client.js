@@ -363,6 +363,32 @@ export async function uploadHostIdentityDocument(role, documentType, file, token
   return res.json();
 }
 
+// --- Host Availability & Blocked Dates ---
+
+export function fetchHostHallAvailability(hallId, token) {
+  return apiJson(`/api/v1/halls/${hallId}/availability`, {
+    token,
+    fallbackError: 'Failed to load hall availability',
+  });
+}
+
+export function blockHallDate(hallId, blockedDate, reason, token) {
+  return apiJson(`/api/v1/halls/${hallId}/blocked-dates`, {
+    method: 'POST',
+    body: { blocked_date: blockedDate, reason: reason || 'Blocked by host' },
+    token,
+    fallbackError: 'Failed to block date',
+  });
+}
+
+export function unblockHallDate(hallId, isoDate, token) {
+  return apiJson(`/api/v1/halls/${hallId}/blocked-dates/${isoDate}`, {
+    method: 'DELETE',
+    token,
+    fallbackError: 'Failed to unblock date',
+  });
+}
+
 // --- Booking Details & Host Completion ---
 
 export function fetchBookingByRef(bookingRef, token) {

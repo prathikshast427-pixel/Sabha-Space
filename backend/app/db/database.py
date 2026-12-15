@@ -24,7 +24,7 @@ def _enable_sqlite_foreign_keys(dbapi_connection, connection_record) -> None:
 
 is_sqlite = DATABASE_URL.startswith("sqlite")
 engine_kwargs = {
-    "connect_args": {"check_same_thread": False} if is_sqlite else {},
+    "connect_args": {"check_same_thread": False} if is_sqlite else {"prepare_threshold": None},
     "pool_pre_ping": True,
     "echo": settings.DEBUG,
     "future": True,

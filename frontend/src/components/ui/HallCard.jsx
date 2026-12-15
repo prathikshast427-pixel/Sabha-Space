@@ -1,7 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { StatusBadge } from './Badge';
-import { formatINR } from '../../data/mockData';
+import { formatINR, HALL_IMAGES } from '../../data/mockData';
 
 export function HallCard({ hall, actionLabel = 'Check Availability', to }) {
   const targetUrl = to || `/halls/${hall.id}`;
@@ -11,7 +11,7 @@ export function HallCard({ hall, actionLabel = 'Check Availability', to }) {
       <div>
         <div className="relative h-48 overflow-hidden bg-surface-container-high">
           <img
-            src={hall.image}
+            src={hall.image || HALL_IMAGES.banquet}
             alt={`${hall.name} in ${hall.locality}, ${hall.city}`}
             className="w-full h-full object-cover"
           />

@@ -5,7 +5,7 @@ import { StatusBadge } from '../../components/ui/Badge';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { useApp } from '../../context/AppContext';
-import { formatINR } from '../../data/mockData';
+import { formatINR, HALL_IMAGES } from '../../data/mockData';
 import { fetchHallAvailability, fetchPublicHallDetail } from '../../api/client';
 
 const JANUARY_DAYS = Array.from({ length: 31 }, (_, i) => {
@@ -65,7 +65,7 @@ export function HallDetails() {
         {/* Gallery */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
           <div className="lg:col-span-8 h-72 lg:h-[400px] rounded-xl overflow-hidden border border-outline-variant bg-surface-container-high relative">
-            <img src={hall.gallery[0]} alt={hall.name} className="w-full h-full object-cover" />
+            <img src={hall.gallery[0] || HALL_IMAGES.banquet} alt={hall.name} className="w-full h-full object-cover" />
             <div className="absolute top-4 left-4">
               <StatusBadge status={hall.status === 'Verified' ? 'Verified' : hall.status} />
             </div>

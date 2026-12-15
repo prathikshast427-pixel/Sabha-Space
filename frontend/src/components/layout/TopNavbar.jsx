@@ -4,17 +4,22 @@ import { useApp } from '../../context/AppContext';
 import { ROLES } from '../../data/mockData';
 
 export function TopNavbar() {
-  const { currentRole, switchRole } = useApp();
+  const { authUser, logout, currentRole, switchRole } = useApp();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+
+  const activeRoleId = authUser?.role || currentRole.id;
+  const activeName = authUser?.full_name || currentRole.name;
+  const activeLabel =
+    ROLES.find((r) => r.id === activeRoleId)?.label || currentRole.label;
 
   const navItems = [
     { label: 'Discover Halls', to: '/' },
     { label: 'My Bookings', to: '/my-bookings' },
     {
-      label: currentRole.id === 'manager' ? 'Manager Portal' : 'Owner & Manager Portal',
-      to: currentRole.id === 'manager' ? '/manager' : '/owner',
+      label: activeRoleId === 'manager' ? 'Manager Portal' : 'Owner & Manager Portal',
+      to: activeRoleId === 'manager' ? '/manager' : '/owner',
     },
     { label: 'Admin Verification', to: '/admin' },
   ];
@@ -24,6 +29,13 @@ export function TopNavbar() {
     setRoleMenuOpen(false);
     setMobileOpen(false);
     navigate(role.homePath);
+  };
+
+  const handleSignOut = async () => {
+    await logout();
+    setRoleMenuOpen(false);
+    setMobileOpen(false);
+    navigate('/');
   };
 
   return (
@@ -84,9 +96,9 @@ export function TopNavbar() {
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 person
               </span>
-              <span className="hidden sm:inline">{currentRole.name.split(' ')[0]}</span>
+              <span className="hidden sm:inline">{activeName.split(' ')[0]}</span>
               <span className="text-gold-tint text-label-sm uppercase tracking-wider hidden md:inline">
-                · {currentRole.label.split(' ')[0]}
+                · {activeLabel.split(' ')[0]}
               </span>
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                 expand_more
@@ -97,10 +109,10 @@ export function TopNavbar() {
               <div className="absolute right-0 mt-2 w-72 rounded-xl bg-surface-container-lowest border border-outline-variant shadow-xl p-2 z-50">
                 <div className="px-3 py-2 border-b border-outline-variant mb-1">
                   <div className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
-                    Switch Prototype Role
+                    {authUser ? 'Signed In Account' : 'Switch Prototype Role'}
                   </div>
                   <div className="font-body text-body-sm text-primary mt-0.5">
-                    Active: <strong>{currentRole.label}</strong>
+                    Active: <strong>{authUser ? `${authUser.full_name} (${activeLabel})` : currentRole.label}</strong>
                   </div>
                 </div>
                 {ROLES.map((role) => (
@@ -138,7 +150,7 @@ export function TopNavbar() {
                     onClick={() => setRoleMenuOpen(false)}
                     className="px-3 py-2 rounded-lg font-label text-label-md text-on-surface hover:bg-surface-container-low"
                   >
-                    Host Registration &amp; Role Selection
+                    Sign In / Register Account
                   </Link>
                   <Link
                     to="/admin/login"
@@ -147,6 +159,15 @@ export function TopNavbar() {
                   >
                     Admin Sign In Screen
                   </Link>
+                  {authUser && (
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="text-left px-3 py-2 rounded-lg font-label text-label-md text-error hover:bg-error-container/40"
+                    >
+                      Sign Out
+                    </button>
+                  )}
                 </div>
               </div>
             )}

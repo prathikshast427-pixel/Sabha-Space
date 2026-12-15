@@ -1,16 +1,39 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { PortalLayout, ADMIN_NAV_ITEMS } from '../../components/layout/PortalLayout';
 import { Card } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/Badge';
 import { useApp } from '../../context/AppContext';
+import { fetchVerificationHistory, formatStatusLabel } from '../../api/client';
 
 export function VerificationHistory() {
-  const { auditLog } = useApp();
+  const { authToken, authUser, auditLog } = useApp();
+  const [liveLogs, setLiveLogs] = useState(null);
+
+  useEffect(() => {
+    if (!authToken || authUser?.role !== 'admin') return;
+    fetchVerificationHistory(authToken)
+      .then((rows) =>
+        setLiveLogs(
+          rows.map((entry) => ({
+            id: `AUD-${entry.id}`,
+            decision: formatStatusLabel(entry.decision),
+            targetType: `Verification Record #${entry.verification_record_id}`,
+            targetName: `Record #${entry.verification_record_id}`,
+            notes: entry.admin_notes || '',
+            adminName: entry.reviewed_by_admin_id ? `Admin #${entry.reviewed_by_admin_id}` : 'Administrator',
+            timestamp: new Date(entry.created_at).toLocaleString(),
+          }))
+        )
+      )
+      .catch(() => {});
+  }, [authToken, authUser]);
+
+  const entries = liveLogs !== null ? liveLogs : auditLog;
 
   return (
     <PortalLayout
       portalTitle="Admin Governance"
-      portalSubtitle="Meera Iyer · Platform Administrator"
+      portalSubtitle={authUser ? `${authUser.full_name} · Platform Administrator` : 'Meera Iyer · Platform Administrator'}
       roleBadge="Administrator"
       navItems={ADMIN_NAV_ITEMS}
     >
@@ -22,7 +45,7 @@ export function VerificationHistory() {
       </div>
 
       <div className="flex flex-col gap-gutter-sm">
-        {auditLog.map((entry) => (
+        {entries.map((entry) => (
           <Card key={entry.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md">
             <div className="flex flex-col gap-1">
               <div className="flex flex-wrap items-center gap-2">

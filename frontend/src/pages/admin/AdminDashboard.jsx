@@ -4,18 +4,41 @@ import { PortalLayout, ADMIN_NAV_ITEMS } from '../../components/layout/PortalLay
 import { Card, StatCard } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/Badge';
 import { useApp } from '../../context/AppContext';
-import { fetchAdminDashboard } from '../../api/client';
+import {
+  fetchAdminDashboard,
+  fetchAdminHalls,
+  fetchPendingVerifications,
+  formatStatusLabel,
+} from '../../api/client';
 
 export function AdminDashboard() {
-  const { halls, hostQueue, docQueue, bookings, auditLog } = useApp();
+  const { authToken, authUser, halls, hostQueue, docQueue, bookings, auditLog } = useApp();
   const [liveStats, setLiveStats] = useState(null);
+  const [livePendingDocs, setLivePendingDocs] = useState(null);
 
   useEffect(() => {
-    const token = localStorage.getItem('sabhaspace_token');
-    if (token) {
-      fetchAdminDashboard(token).then(setLiveStats).catch(() => {});
-    }
-  }, []);
+    if (!authToken || authUser?.role !== 'admin') return;
+    fetchAdminDashboard(authToken).then(setLiveStats).catch(() => {});
+    Promise.all([fetchPendingVerifications(authToken), fetchAdminHalls(authToken)])
+      .then(([pending, allHalls]) => {
+        const hallMap = new Map(allHalls.map((h) => [h.id, h]));
+        setLivePendingDocs(
+          pending
+            .filter((r) => r.target_type === 'hall_document')
+            .map((r) => {
+              const h = hallMap.get(r.hall_id);
+              return {
+                id: `REC-${r.id}`,
+                hallName: h?.name || `Hall #${r.hall_id}`,
+                ownerName: h?.owner_name || `User #${r.user_id}`,
+                city: h ? `${h.locality}, ${h.city}` : r.document_type,
+                status: formatStatusLabel(r.decision),
+              };
+            })
+        );
+      })
+      .catch(() => {});
+  }, [authToken, authUser]);
 
   const pendingHosts = hostQueue.filter((h) => h.status === 'Pending' || h.status === 'Additional Info Required').length;
   const pendingDocs = docQueue.filter((d) => d.status === 'Pending' || d.status === 'Additional Info Required').length;
@@ -23,10 +46,20 @@ export function AdminDashboard() {
   const pendingVerifCount = liveStats?.pending_verifications ?? (pendingHosts + pendingDocs);
   const totalBookingsCount = liveStats?.booking_stats?.total ?? bookings.length;
 
+  const displayedDocs = livePendingDocs !== null ? livePendingDocs : docQueue;
+  const displayedHistory = liveStats?.verification_history
+    ? liveStats.verification_history.slice(0, 3).map((entry) => ({
+        id: `AUD-${entry.id}`,
+        decision: formatStatusLabel(entry.decision),
+        targetName: `Verification Record #${entry.verification_record_id}`,
+        notes: entry.admin_notes || '',
+      }))
+    : auditLog.slice(0, 3);
+
   return (
     <PortalLayout
       portalTitle="Admin Governance"
-      portalSubtitle="Meera Iyer · Platform Administrator"
+      portalSubtitle={authUser ? `${authUser.full_name} · Platform Administrator` : 'Meera Iyer · Platform Administrator'}
       roleBadge="Administrator"
       navItems={ADMIN_NAV_ITEMS}
     >
@@ -52,7 +85,10 @@ export function AdminDashboard() {
               Open queue
             </Link>
           </div>
-          {docQueue.map((item) => (
+          {displayedDocs.length === 0 && (
+            <p className="font-body text-body-sm text-on-surface-variant">No pending hall documents.</p>
+          )}
+          {displayedDocs.map((item) => (
             <div key={item.id} className="rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md flex items-center justify-between gap-2">
               <div>
                 <span className="font-mono text-mono-md text-secondary">{item.id}</span>
@@ -73,7 +109,7 @@ export function AdminDashboard() {
               Full audit log
             </Link>
           </div>
-          {auditLog.slice(0, 3).map((entry) => (
+          {displayedHistory.map((entry) => (
             <div key={entry.id} className="rounded-lg border border-outline-variant bg-surface-container-low p-gutter-md flex flex-col gap-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-mono-md text-on-surface-variant">{entry.id}</span>

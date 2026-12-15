@@ -1,15 +1,44 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AppShell } from '../../components/layout/PortalLayout';
 import { Card } from '../../components/ui/Card';
 import { StatusBadge } from '../../components/ui/Badge';
 import { useApp } from '../../context/AppContext';
 import { formatINR } from '../../data/mockData';
+import {
+  fetchBookingByRef,
+  fetchDemoReceipt,
+  formatStatusLabel,
+  mapBackendBookingToUi,
+} from '../../api/client';
 
 export function BookingConfirmation() {
   const { ref } = useParams();
-  const { bookings } = useApp();
-  const booking = bookings.find((b) => b.ref === ref) || bookings[0];
+  const { authToken, bookings } = useApp();
+  const [liveBooking, setLiveBooking] = useState(null);
+  const [liveReceipt, setLiveReceipt] = useState(null);
+
+  useEffect(() => {
+    if (!authToken || !ref) return;
+    fetchBookingByRef(ref, authToken)
+      .then((b) => setLiveBooking(mapBackendBookingToUi(b)))
+      .catch(() => {});
+    fetchDemoReceipt(ref, authToken)
+      .then(setLiveReceipt)
+      .catch(() => {});
+  }, [authToken, ref]);
+
+  const fallback = bookings.find((b) => b.ref === ref) || bookings[0];
+  const booking = liveBooking || fallback;
+
+  const receiptNumber = liveReceipt?.receipt_number || `RCPT-DEMO-${booking.ref}`;
+  const bannerText = liveReceipt?.demo_banner || 'DEMO RECEIPT — PROTOTYPE ONLY (NO REAL PAYMENT PROCESSED)';
+  const paymentStatus = liveReceipt
+    ? formatStatusLabel(liveReceipt.payment_status)
+    : booking.paymentStatus;
+  const hallName = liveReceipt?.hall_name || booking.hallName;
+  const hallLocation = liveReceipt?.hall_location || booking.city;
+  const totalAmount = liveReceipt?.total_amount ?? booking.totalAmount;
 
   return (
     <AppShell>
@@ -25,23 +54,23 @@ export function BookingConfirmation() {
           </p>
           <div className="flex flex-wrap gap-2 mt-2">
             <StatusBadge status={booking.bookingStatus} />
-            <StatusBadge status={booking.paymentStatus} />
+            <StatusBadge status={paymentStatus} />
           </div>
         </Card>
 
         <div className="rounded-lg bg-tertiary-container border border-gold-accent/50 px-gutter-md py-3 text-center font-label text-label-md text-on-tertiary-container">
-          DEMO RECEIPT — PROTOTYPE ONLY (NO REAL PAYMENT PROCESSED)
+          {bannerText}
         </div>
 
         <Card className="flex flex-col gap-gutter-md">
           <h2 className="font-title text-title-lg text-primary border-b border-outline-variant pb-2">
-            Sample DEMO Booking Receipt · RCPT-DEMO-{booking.ref}
+            Sample DEMO Booking Receipt · {receiptNumber}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md font-body text-body-md">
             <div>
               <span className="text-on-surface-variant block text-body-sm">Venue</span>
-              <strong className="text-primary">{booking.hallName}</strong>
-              <span className="block text-body-sm text-on-surface-variant">{booking.city}</span>
+              <strong className="text-primary">{hallName}</strong>
+              <span className="block text-body-sm text-on-surface-variant">{hallLocation}</span>
             </div>
             <div>
               <span className="text-on-surface-variant block text-body-sm">Event Date &amp; Slot</span>
@@ -54,7 +83,7 @@ export function BookingConfirmation() {
             </div>
             <div>
               <span className="text-on-surface-variant block text-body-sm">Total Paid (Mock Demo)</span>
-              <strong className="text-primary tabular-nums">{formatINR(booking.totalAmount)}</strong>
+              <strong className="text-primary tabular-nums">{formatINR(totalAmount)}</strong>
             </div>
           </div>
 

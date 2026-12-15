@@ -7,15 +7,30 @@ import { Button } from '../../components/ui/Button';
 import { useApp } from '../../context/AppContext';
 
 export function AdminLogin() {
-  const { switchRole } = useApp();
+  const { loginWithCredentials, logout } = useApp();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('meera.admin@sabhaspace.in');
-  const [password, setPassword] = useState('••••••••••••');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    switchRole('admin');
-    navigate('/admin');
+    setErrorMsg('');
+    setSubmitting(true);
+    try {
+      const data = await loginWithCredentials(email.trim(), password);
+      if (data.user.role !== 'admin') {
+        await logout();
+        setErrorMsg('Access denied: This console is restricted to Administrator accounts.');
+        return;
+      }
+      navigate('/admin');
+    } catch (err) {
+      setErrorMsg(err.message || 'Invalid administrator email or password.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -37,6 +52,7 @@ export function AdminLogin() {
               label="Governance Email"
               type="email"
               icon="mail"
+              placeholder="admin@sabhaspace.in"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -45,12 +61,18 @@ export function AdminLogin() {
               label="Password"
               type="password"
               icon="lock"
+              placeholder="Enter administrator password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-            <Button type="submit" variant="primary" size="lg" className="w-full mt-2">
-              Sign In to Governance Console
+            {errorMsg && (
+              <div className="rounded-md bg-error-container text-on-error-container p-3 font-label text-label-md">
+                {errorMsg}
+              </div>
+            )}
+            <Button type="submit" variant="primary" size="lg" className="w-full mt-2" disabled={submitting}>
+              {submitting ? 'Signing In...' : 'Sign In to Governance Console'}
             </Button>
           </form>
         </Card>

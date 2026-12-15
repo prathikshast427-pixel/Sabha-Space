@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PortalLayout, OWNER_NAV_ITEMS, MANAGER_NAV_ITEMS } from '../../components/layout/PortalLayout';
 import { Card } from '../../components/ui/Card';
@@ -7,21 +7,36 @@ import { Button } from '../../components/ui/Button';
 import { InputField, TextareaField } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
 import { useApp } from '../../context/AppContext';
-import { formatINR } from '../../data/mockData';
+import { formatINR, HALL_IMAGES } from '../../data/mockData';
+import { fetchMyHalls, mapBackendHallToUi, updateHostHall } from '../../api/client';
 
 export function HallManagement({ mode = 'owner' }) {
-  const { halls } = useApp();
+  const { authToken, authUser, halls } = useApp();
   const isManager = mode === 'manager';
+  const [liveHalls, setLiveHalls] = useState(null);
   const [editingHall, setEditingHall] = useState(null);
   const [editPrice, setEditPrice] = useState('');
   const [editCapacity, setEditCapacity] = useState('');
   const [editAmenities, setEditAmenities] = useState('');
   const [editSaved, setEditSaved] = useState(false);
+  const [editError, setEditError] = useState('');
+
+  const loadHalls = () => {
+    if (!authToken || (authUser && !['owner', 'manager'].includes(authUser.role))) return;
+    fetchMyHalls(authToken)
+      .then((rows) => setLiveHalls(rows.map(mapBackendHallToUi)))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadHalls();
+  }, [authToken, authUser]);
 
   // Managers only see halls explicitly assigned to them
-  const visibleHalls = isManager
+  const fallbackHalls = isManager
     ? halls.filter((h) => h.managerIds.includes('mgr-1'))
     : halls.filter((h) => h.ownerId === 'owner-1');
+  const visibleHalls = liveHalls !== null ? liveHalls : fallbackHalls;
 
   const openEditor = (hall) => {
     setEditingHall(hall);
@@ -29,17 +44,42 @@ export function HallManagement({ mode = 'owner' }) {
     setEditCapacity(String(hall.capacity));
     setEditAmenities((hall.amenities || []).join(', '));
     setEditSaved(false);
+    setEditError('');
   };
 
-  const handleSaveEdit = (e) => {
+  const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingHall) return;
-    editingHall.pricePerDay = Number(editPrice) || editingHall.pricePerDay;
-    editingHall.capacity = Number(editCapacity) || editingHall.capacity;
-    editingHall.amenities = editAmenities
+    setEditError('');
+
+    const parsedAmenities = editAmenities
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean);
+
+    if (liveHalls !== null && authToken) {
+      try {
+        await updateHostHall(
+          editingHall.id,
+          {
+            price_per_day: Number(editPrice) || editingHall.pricePerDay,
+            capacity: Number(editCapacity) || editingHall.capacity,
+            amenities: parsedAmenities,
+          },
+          authToken
+        );
+        setEditSaved(true);
+        loadHalls();
+        setTimeout(() => setEditingHall(null), 600);
+      } catch (err) {
+        setEditError(err.message || 'Failed to update hall details.');
+      }
+      return;
+    }
+
+    editingHall.pricePerDay = Number(editPrice) || editingHall.pricePerDay;
+    editingHall.capacity = Number(editCapacity) || editingHall.capacity;
+    editingHall.amenities = parsedAmenities;
     setEditSaved(true);
     setTimeout(() => setEditingHall(null), 600);
   };
@@ -47,7 +87,13 @@ export function HallManagement({ mode = 'owner' }) {
   return (
     <PortalLayout
       portalTitle={isManager ? 'Authorised Manager Portal' : 'Owner Portal'}
-      portalSubtitle={isManager ? 'Karthik Nair · Assigned Halls Only' : 'Raghavendra Rao · Verified Owner'}
+      portalSubtitle={
+        authUser
+          ? `${authUser.full_name} · ${isManager ? 'Assigned Halls Only' : 'Verified Owner'}`
+          : isManager
+          ? 'Karthik Nair · Assigned Halls Only'
+          : 'Raghavendra Rao · Verified Owner'
+      }
       roleBadge={isManager ? 'Authorised Manager' : 'Hall Owner'}
       navItems={isManager ? MANAGER_NAV_ITEMS : OWNER_NAV_ITEMS}
     >
@@ -74,10 +120,17 @@ export function HallManagement({ mode = 'owner' }) {
       </div>
 
       <div className="flex flex-col gap-gutter-md">
+        {visibleHalls.length === 0 && (
+          <Card className="text-center py-gutter-xl">
+            <p className="font-body text-body-md text-on-surface-variant">
+              {isManager ? 'No halls have been assigned to your account yet.' : 'You have not registered any halls yet.'}
+            </p>
+          </Card>
+        )}
         {visibleHalls.map((hall) => (
           <Card key={hall.id} className="flex flex-col md:flex-row gap-gutter-lg items-start">
             <img
-              src={hall.image}
+              src={hall.image || HALL_IMAGES.banquet}
               alt={hall.name}
               className="w-full md:w-56 h-40 rounded-lg object-cover shrink-0 border border-outline-variant"
             />
@@ -91,7 +144,7 @@ export function HallManagement({ mode = 'owner' }) {
               <div className="flex flex-wrap gap-4 font-body text-body-sm text-on-surface mt-1">
                 <span>Capacity: <strong>{hall.capacity}</strong></span>
                 <span>Tariff: <strong className="tabular-nums">{formatINR(hall.pricePerDay)}/day</strong></span>
-                <span>Docs: <strong>{hall.documents.length} submitted</strong></span>
+                <span>Bookable: <strong>{hall.isPubliclyBookable ? 'Public' : 'Pending Approval'}</strong></span>
               </div>
             </div>
             <div className="flex flex-row md:flex-col gap-2 w-full md:w-auto">
@@ -140,13 +193,18 @@ export function HallManagement({ mode = 'owner' }) {
             value={editAmenities}
             onChange={(e) => setEditAmenities(e.target.value)}
           />
+          {editError && (
+            <div className="rounded bg-error-container text-on-error-container px-3 py-2 font-label text-label-md">
+              {editError}
+            </div>
+          )}
           {editSaved && (
             <div className="rounded bg-success-container text-on-success-container px-3 py-2 font-label text-label-md">
               Hall details updated!
             </div>
           )}
           <div className="flex justify-end gap-2">
-            <Button variant="tertiary" onClick={() => setEditingHall(null)}>
+            <Button type="button" variant="tertiary" onClick={() => setEditingHall(null)}>
               Cancel
             </Button>
             <Button type="submit" variant="secondary">

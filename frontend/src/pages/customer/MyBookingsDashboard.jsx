@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppShell } from '../../components/layout/PortalLayout';
 import { Card } from '../../components/ui/Card';
@@ -6,14 +6,47 @@ import { StatusBadge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { useApp } from '../../context/AppContext';
 import { formatINR } from '../../data/mockData';
+import {
+  cancelBookingRequest,
+  fetchMyBookings,
+  mapBackendBookingToUi,
+} from '../../api/client';
 
 export function MyBookingsDashboard() {
-  const { bookings, updateBookingStatus } = useApp();
+  const { authToken, authUser, bookings, updateBookingStatus } = useApp();
+  const [liveBookings, setLiveBookings] = useState(null);
   const [tab, setTab] = useState('all');
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const customerBookings = bookings.filter((b) =>
+  const loadBookings = () => {
+    if (!authToken || (authUser && authUser.role !== 'customer')) return;
+    fetchMyBookings(authToken)
+      .then((rows) => setLiveBookings(rows.map(mapBackendBookingToUi)))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadBookings();
+  }, [authToken, authUser]);
+
+  const sourceBookings = liveBookings !== null ? liveBookings : bookings;
+  const customerBookings = sourceBookings.filter((b) =>
     tab === 'all' ? true : b.bookingStatus.toLowerCase() === tab
   );
+
+  const handleCancel = async (ref) => {
+    setErrorMsg('');
+    if (liveBookings !== null && authToken) {
+      try {
+        await cancelBookingRequest(ref, authToken);
+        loadBookings();
+      } catch (err) {
+        setErrorMsg(err.message || 'Could not cancel booking.');
+      }
+      return;
+    }
+    updateBookingStatus(ref, 'Cancelled');
+  };
 
   return (
     <AppShell>
@@ -31,6 +64,12 @@ export function MyBookingsDashboard() {
             New Hall Booking
           </Link>
         </div>
+
+        {errorMsg && (
+          <div className="rounded-md bg-error-container text-on-error-container p-3 font-label text-label-md">
+            {errorMsg}
+          </div>
+        )}
 
         <div className="flex flex-wrap gap-2">
           {[
@@ -56,17 +95,22 @@ export function MyBookingsDashboard() {
         </div>
 
         <div className="flex flex-col gap-gutter-md">
+          {customerBookings.length === 0 && (
+            <Card className="text-center py-gutter-xl">
+              <p className="font-body text-body-md text-on-surface-variant">No bookings found for this filter.</p>
+            </Card>
+          )}
           {customerBookings.map((b) => (
             <Card key={b.ref} className="flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
               <div className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-mono-md text-secondary">{b.ref}</span>
                   <StatusBadge status={b.bookingStatus} />
-                  <StatusBadge status={b.paymentStatus} showIcon={false} />
+                  {b.paymentStatus && <StatusBadge status={b.paymentStatus} showIcon={false} />}
                 </div>
                 <h2 className="font-title text-title-lg text-primary mt-1">{b.hallName}</h2>
                 <p className="font-body text-body-md text-on-surface-variant">
-                  {b.city} · {b.eventType} · <strong>{b.eventDateDisplay}</strong> ({b.slot})
+                  {b.city ? `${b.city} · ` : ''}{b.eventType} · <strong>{b.eventDateDisplay}</strong> ({b.slot})
                 </p>
               </div>
 
@@ -85,7 +129,7 @@ export function MyBookingsDashboard() {
                   <Button
                     size="sm"
                     variant="danger-outline"
-                    onClick={() => updateBookingStatus(b.ref, 'Cancelled')}
+                    onClick={() => handleCancel(b.ref)}
                   >
                     Cancel
                   </Button>

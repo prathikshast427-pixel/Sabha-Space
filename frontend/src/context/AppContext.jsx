@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   HALLS,
   INITIAL_BOOKINGS,
@@ -8,17 +8,91 @@ import {
   VERIFICATION_AUDIT_LOG,
   ROLES,
 } from '../data/mockData';
+import { fetchCurrentUser, loginAccount, logoutAccount, registerAccount } from '../api/client';
+
+const TOKEN_STORAGE_KEY = 'sabhaspace_token';
+const USER_STORAGE_KEY = 'sabhaspace_user';
 
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
-  const [currentRole, setCurrentRole] = useState(ROLES[0]);
+  const [authToken, setAuthToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY) || '');
+  const [authUser, setAuthUser] = useState(() => {
+    try {
+      const raw = localStorage.getItem(USER_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [currentRole, setCurrentRole] = useState(() => {
+    try {
+      const raw = localStorage.getItem(USER_STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return (parsed && ROLES.find((r) => r.id === parsed.role)) || ROLES[0];
+    } catch {
+      return ROLES[0];
+    }
+  });
   const [halls, setHalls] = useState(HALLS);
   const [bookings, setBookings] = useState(INITIAL_BOOKINGS);
   const [managers, setManagers] = useState(INITIAL_MANAGERS);
   const [hostQueue, setHostQueue] = useState(HOST_VERIFICATION_QUEUE);
   const [docQueue, setDocQueue] = useState(HALL_DOCUMENT_QUEUE);
   const [auditLog, setAuditLog] = useState(VERIFICATION_AUDIT_LOG);
+
+  const persistSession = (token, user) => {
+    setAuthToken(token || '');
+    setAuthUser(user || null);
+    if (token && user) {
+      localStorage.setItem(TOKEN_STORAGE_KEY, token);
+      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+      const matchedRole = ROLES.find((r) => r.id === user.role);
+      if (matchedRole) setCurrentRole(matchedRole);
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+    }
+  };
+
+  useEffect(() => {
+    if (!authToken) return;
+    fetchCurrentUser(authToken)
+      .then((user) => {
+        setAuthUser(user);
+        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
+        const matchedRole = ROLES.find((r) => r.id === user.role);
+        if (matchedRole) setCurrentRole(matchedRole);
+      })
+      .catch(() => {
+        persistSession('', null);
+      });
+  }, []);
+
+  const loginWithCredentials = async (email, password) => {
+    const data = await loginAccount(email, password);
+    persistSession(data.access_token, data.user);
+    return data;
+  };
+
+  const registerAndLogin = async (role, payload) => {
+    const created = await registerAccount(role, payload);
+    const loginData = await loginAccount(payload.email, payload.password);
+    persistSession(loginData.access_token, loginData.user);
+    return { user: created, ...loginData };
+  };
+
+  const logout = async () => {
+    if (authToken) {
+      try {
+        await logoutAccount(authToken);
+      } catch {
+        // Clear local session even if token already expired
+      }
+    }
+    persistSession('', null);
+    setCurrentRole(ROLES[0]);
+  };
 
   const switchRole = (roleId) => {
     const found = ROLES.find((r) => r.id === roleId);
@@ -124,6 +198,11 @@ export function AppProvider({ children }) {
   return (
     <AppContext.Provider
       value={{
+        authToken,
+        authUser,
+        loginWithCredentials,
+        registerAndLogin,
+        logout,
         currentRole,
         switchRole,
         halls,
